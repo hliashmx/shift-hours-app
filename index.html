@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Shift Hours">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Shift Hours</title>
+<style>
+:root {
+  --bg: #f2f2f7; --card: #ffffff; --text: #000; --sec: rgba(60,60,67,.62); --ter: rgba(60,60,67,.32);
+  --sep: rgba(60,60,67,.18); --green: #248a3d; --green-bg: rgba(52,199,89,.10); --green-line: rgba(52,199,89,.35);
+  --orange: #c93400; --orange-bg: rgba(255,149,0,.12); --orange-line: rgba(255,149,0,.4);
+  --red: #d70015; --blue: #0066d6; --blue-bg: rgba(0,122,255,.10); --yellow: #f5b800; --yellow-bg: rgba(255,204,0,.13); --yellow-line: rgba(255,204,0,.45);
+  --tint: #007aff; --bar: rgba(249,249,249,.86);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000; --card: #1c1c1e; --text: #fff; --sec: rgba(235,235,245,.6); --ter: rgba(235,235,245,.3);
+    --sep: rgba(84,84,88,.6); --green: #30d158; --green-bg: rgba(48,209,88,.12); --green-line: rgba(48,209,88,.35);
+    --orange: #ff9f0a; --orange-bg: rgba(255,159,10,.14); --orange-line: rgba(255,159,10,.4);
+    --red: #ff453a; --blue: #409cff; --blue-bg: rgba(10,132,255,.16); --yellow: #ffd60a; --yellow-bg: rgba(255,214,10,.12); --yellow-line: rgba(255,214,10,.35);
+    --tint: #0a84ff; --bar: rgba(22,22,24,.86);
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 17px/1.35 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; -webkit-text-size-adjust: 100%; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.num { font-variant-numeric: tabular-nums; }
+.sec { color: var(--sec); } .ter { color: var(--ter); }
+.small { font-size: 13px; } .callout { font-size: 15px; } .foot { font-size: 12px; }
+.hidden { display: none !important; }
+.nowrap { white-space: nowrap; }
+
+/* top bar */
+header { position: sticky; top: 0; z-index: 5; padding: calc(env(safe-area-inset-top) + 6px) 12px 8px;
+  background: var(--bar); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: .5px solid var(--sep); display: flex; align-items: center; gap: 6px; }
+header h1 { flex: 1; margin: 0; text-align: center; font-size: 17px; font-weight: 600; }
+header h1 button { font-weight: 600; display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 10px; }
+header h1 button:active { background: var(--sep); }
+.icon-btn { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; color: var(--tint); }
+.icon-btn:active { background: var(--sep); }
+.icon-btn:disabled { color: var(--ter); }
+svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+main { padding: 16px 16px calc(env(safe-area-inset-bottom) + 90px); max-width: 640px; margin: 0 auto; }
+section + section { margin-top: 16px; }
+
+/* headline */
+.label { font-size: 15px; color: var(--sec); }
+.big { font: 600 48px/1.1 ui-rounded, -apple-system, sans-serif; letter-spacing: -.5px; margin: 2px 0 4px; font-variant-numeric: tabular-nums; }
+.progress { height: 6px; border-radius: 3px; background: var(--sep); margin: 10px 0 6px; overflow: hidden; max-width: 360px; }
+.progress div { height: 100%; background: var(--tint); border-radius: 3px; }
+
+/* cards */
+.card { background: var(--card); border-radius: 14px; border: .5px solid var(--sep); }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tiles.four { grid-template-columns: repeat(2, 1fr); }
+.tile { padding: 10px 12px; min-width: 0; }
+.tile .t { font-size: 12px; color: var(--sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .v { font-size: 19px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; margin: 1px 0; }
+.tile .n { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.pay { padding: 14px; background: var(--green-bg); border: 1px solid var(--green-line); border-radius: 14px; }
+.pay.est { background: var(--card); border-color: var(--sep); }
+.pay .head { display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--green); }
+.pay.est .head { color: var(--sec); }
+.pay .amount { font-size: 26px; font-weight: 700; margin: 2px 0; font-variant-numeric: tabular-nums; }
+.lines { margin-top: 10px; border-top: .5px solid var(--sep); padding-top: 8px; font-size: 15px; }
+.lines.closed { display: none; }
+.row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.row .a { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row.neg .a { color: var(--sec); }
+.row.total { border-top: .5px solid var(--sep); margin-top: 4px; padding-top: 7px; font-weight: 600; }
+.toggle { margin-top: 8px; color: var(--tint); font-size: 15px; }
+.warn { color: var(--orange); font-size: 13px; margin-top: 8px; display: flex; gap: 6px; }
+
+.link-row { display: flex; align-items: center; gap: 10px; padding: 12px 14px; width: 100%; text-align: left; font-size: 15px; }
+.link-row:active { background: var(--sep); }
+.link-row .grow { flex: 1; color: var(--sec); }
+.chev { color: var(--ter); }
+
+.holiday { display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: var(--yellow-bg); border: 1px solid var(--yellow-line); border-radius: 14px; }
+.holiday .sun { font-size: 26px; color: var(--yellow); }
+.contract { display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: var(--orange-bg); border: 1px solid var(--orange-line); border-radius: 14px; }
+
+h2 { font-size: 20px; margin: 22px 0 8px; }
+.week { overflow: hidden; }
+.week + .week { margin-top: 10px; }
+.week .wh { display: flex; align-items: center; gap: 8px; padding: 9px 14px; background: rgba(127,127,127,.07); border-bottom: .5px solid var(--sep); font-size: 15px; font-weight: 600; }
+.week .wh .grow { flex: 1; }
+.badge { font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 10px; white-space: nowrap; }
+.badge.ot { color: var(--blue); background: var(--blue-bg); }
+.badge.sun { color: var(--orange); background: var(--orange-bg); }
+.badge.hol { color: var(--red); background: rgba(255,59,48,.12); }
+.badge.up { color: var(--sec); border: .5px solid var(--sep); font-weight: 400; }
+.shift { display: flex; align-items: center; gap: 12px; padding: 9px 14px; }
+.shift + .shift { border-top: .5px solid var(--sep); margin-left: 0; }
+.shift.future { opacity: .7; }
+.day { width: 34px; text-align: center; flex: none; }
+.day .d1 { font-size: 11px; font-weight: 600; color: var(--sec); }
+.day .d2 { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.shift .mid { flex: 1; min-width: 0; }
+.shift .hrs { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.empty { text-align: center; color: var(--sec); padding: 40px 20px; }
+
+/* tab bar */
+nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center; gap: 0;
+  padding: 6px 0 calc(env(safe-area-inset-bottom) + 4px); background: var(--bar);
+  backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-top: .5px solid var(--sep); }
+nav button { flex: 1; max-width: 160px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--sec); padding: 2px 0; }
+nav button.on { color: var(--tint); }
+nav svg.i { width: 26px; height: 26px; }
+
+/* year */
+.seg { display: flex; background: rgba(118,118,128,.12); border-radius: 9px; padding: 2px; }
+.seg button { flex: 1; padding: 6px 0; border-radius: 7px; font-size: 14px; font-weight: 500; }
+.seg button.on { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.chart { padding: 12px 10px 8px; }
+.chart svg { width: 100%; height: auto; display: block; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--sec); padding: 4px 4px 0; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 4px; vertical-align: 1px; }
+.check { padding: 12px 14px; }
+.check + .check { border-top: .5px solid var(--sep); }
+.check .t { font-weight: 600; display: flex; gap: 6px; align-items: baseline; }
+.check button { color: var(--tint); font-size: 15px; margin-top: 4px; }
+.table { padding: 8px 14px; }
+.table .row { padding: 5px 0; font-size: 15px; }
+.table .row.b { font-weight: 600; }
+.table .row:not(.b) .l { color: var(--sec); }
+
+/* month picker sheet */
+.sheet-bg { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; }
+.sheet { width: 100%; max-height: 88vh; overflow: auto; background: var(--bg); border-radius: 14px 14px 0 0;
+  padding: 10px 16px calc(env(safe-area-inset-bottom) + 16px); animation: up .22s ease-out; }
+@keyframes up { from { transform: translateY(40px); opacity: .4; } }
+.grab { width: 36px; height: 5px; border-radius: 3px; background: var(--ter); margin: 0 auto 10px; }
+.months { margin-top: 12px; }
+.mrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; text-align: left; }
+.mrow + .mrow { border-top: .5px solid var(--sep); }
+.mrow.sel { background: var(--blue-bg); }
+.mrow .grow { flex: 1; }
+.mrow .r { text-align: right; }
+.mrow.dim { opacity: .55; }
+
+/* lock */
+.lock { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 24px; max-width: 420px; margin: 0 auto; }
+.lock h1 { font-size: 28px; margin: 0 0 6px; }
+.lock input { width: 100%; font: inherit; font-size: 17px; padding: 12px 14px; border-radius: 12px; border: .5px solid var(--sep); background: var(--card); color: var(--text); margin: 18px 0 10px; }
+.btn { width: 100%; padding: 13px; border-radius: 12px; background: var(--tint); color: #fff; font-weight: 600; }
+.btn:disabled { opacity: .5; }
+.error { color: var(--red); font-size: 15px; min-height: 20px; }
+.status { text-align: center; margin-top: 22px; }
+.status button { color: var(--tint); }
+@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const euro = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
+const money = v => euro.format(v);
+const hrs = h => { const m = Math.round(h * 60); return m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} m`; };
+const num = v => { const r = Math.round(v * 100) / 100; return Number.isInteger(r) ? String(r) : String(r); };
+const monthName = key => MONTHS[+key.slice(5, 7) - 1];
+const monthYear = key => `${monthName(key)} ${key.slice(0, 4)}`;
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const weekLabel = w => w.start.slice(5, 7) === w.end.slice(5, 7)
+  ? `${+w.start.slice(8)}–${shortDate(w.end)}` : `${shortDate(w.start)} – ${shortDate(w.end)}`;
+const shortDate = iso => { const [y, m, d] = iso.split("-"); return `${+d} ${MONTHS[+m - 1].slice(0, 3)}`; };
+const I = {
+  left: '<svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  right: '<svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
+  down: '<svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M6 9l6 6 6-6"/></svg>',
+  today: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/><circle cx="12" cy="15" r="1.5" fill="currentColor"/></svg>',
+  month: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
+  year: '<svg class="i" viewBox="0 0 24 24"><path d="M5 20V12M10 20V6M15 20v-9M20 20V9"/></svg>',
+  check: '<svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><circle cx="12" cy="12" r="9" fill="currentColor" stroke="none"/><path d="M8 12.5l3 3 5-6" stroke="#fff"/></svg>',
+  warn: "⚠︎",
+};
+
+// ---------- data: fetch + decrypt ----------
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function decrypt(env, pass) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(env.salt), iterations: env.iter, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(env.iv) }, key, b64(env.ct));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+// the data lives in a PRIVATE repository: only a read-only key from the setup code can fetch it
+const DATA_URL = "https://api.github.com/repos/hliashmx/shift-hours-data/contents/data.enc?ref=main";
+async function fetchEnv() {
+  const r = await fetch(DATA_URL, { cache: "no-store",
+    headers: { Authorization: `Bearer ${S.token}`, Accept: "application/vnd.github.raw+json" } });
+  if (r.status === 401 || r.status === 403 || r.status === 404) { const e = new Error("key"); e.key = true; throw e; }
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const env = await r.json();
+  localStorage.setItem("sh.env", JSON.stringify(env));   // offline copy (still encrypted)
+  return env;
+}
+
+const S = { data: null, month: todayKey(), tab: "month", open: {}, sheet: false, offline: false,
+  pass: localStorage.getItem("sh.pass"), token: localStorage.getItem("sh.token") };
+function forget() { for (const k of ["sh.pass", "sh.token", "sh.env"]) localStorage.removeItem(k); S.pass = S.token = S.data = null; }
+
+async function load() {
+  let env;
+  try { env = await fetchEnv(); S.offline = false; }
+  catch (e) {
+    if (e.key) { forget(); lockScreen("The access key in this setup code doesn't work any more. Copy a new setup code on your Mac."); return; }
+    env = JSON.parse(localStorage.getItem("sh.env") || "null"); S.offline = true;
+  }
+  if (!env) { lockScreen("Couldn't load your data. Check your connection and try again."); return; }
+  try { S.data = await decrypt(env, S.pass); }
+  catch { forget(); lockScreen("The passphrase in this setup code doesn't match. Copy a new setup code on your Mac."); return; }
+  if (!findMonth(S.month)) S.month = lastMonthKey();
+  render();
+}
+
+function lockScreen(error = "") {
+  $("#app").innerHTML = `
+  <form class="lock" id="lock" autocomplete="off">
+    <h1>Shift Hours</h1>
+    <div class="sec">On your Mac, open Shift Hours › Settings › iPhone and click <b>Copy Setup Code</b>. Then paste it here. You only need to do this once on this iPhone.</div>
+    <input id="pass" type="password" placeholder="Setup code" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+    <div class="error" id="err">${esc(error)}</div>
+    <button class="btn" id="go" type="submit">Unlock</button>
+  </form>`;
+  $("#lock").onsubmit = async e => {
+    e.preventDefault();
+    const code = $("#pass").value.trim(); if (!code) return;
+    let setup;
+    try { setup = JSON.parse(new TextDecoder().decode(b64(code.replace(/-/g, "+").replace(/_/g, "/")))); } catch {}
+    if (!setup || !setup.t || !setup.p) { $("#err").textContent = "That isn't a setup code. Copy it again on your Mac."; return; }
+    $("#go").disabled = true; $("#go").textContent = "Unlocking…"; $("#err").textContent = "";
+    S.pass = setup.p; S.token = setup.t;
+    localStorage.setItem("sh.pass", S.pass); localStorage.setItem("sh.token", S.token);
+    await load();
+  };
+}
+
+// ---------- lookups ----------
+const years = () => S.data.years.map(y => y.year);
+const yearOf = key => S.data.years.find(y => y.year === +key.slice(0, 4));
+function findMonth(key) { const y = yearOf(key); return y && y.months.find(m => m.key === key); }
+function lastMonthKey() { const ys = S.data.years; const y = ys.find(y => y.year === new Date().getFullYear()) || ys[ys.length - 1]; return y.months[0].key; }
+function shiftKey(key, n) { let y = +key.slice(0, 4), m = +key.slice(5, 7) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return `${y}-${String(m + 1).padStart(2, "0")}`; }
+function go(key) { if (findMonth(key)) { S.month = key; S.tab = "month"; S.sheet = false; render(); scrollTo(0, 0); } }
+
+// ---------- render ----------
+function render() {
+  const d = S.data;
+  const m = findMonth(S.month);
+  const head = S.tab === "month" ? `
+    <button class="icon-btn" id="prev" aria-label="Previous month" ${findMonth(shiftKey(S.month, -1)) ? "" : "disabled"}>${I.left}</button>
+    <h1><button id="pick" aria-label="Choose month">${monthYear(S.month)} ${I.down}</button></h1>
+    <button class="icon-btn" id="next" aria-label="Next month" ${findMonth(shiftKey(S.month, 1)) ? "" : "disabled"}>${I.right}</button>`
+    : `<div style="width:40px"></div><h1>${S.month.slice(0, 4)} overview</h1><div style="width:40px"></div>`;
+  $("#app").innerHTML = `
+    <header>${head}</header>
+    <main id="main">${S.tab === "month" ? monthView(m) : yearView(yearOf(S.month))}
+      <div class="status foot sec">${S.offline ? "Offline. " : ""}Updated ${ago(d.generated)} from your Mac.
+        <button id="lockbtn">Sign out</button></div>
+    </main>
+    <nav>
+      <button data-tab="month" class="${S.tab === "month" ? "on" : ""}">${I.month}Month</button>
+      ${S.month !== todayKey() && S.tab === "month" ? `<button id="today">${I.today}This month</button>` : ""}
+      <button data-tab="year" class="${S.tab === "year" ? "on" : ""}">${I.year}Year</button>
+    </nav>
+    ${S.sheet ? sheet() : ""}`;
+  bind();
+}
+
+function ago(iso) {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 90) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400 * 1.5) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} days ago`;
+}
+
+function contractBanner() {
+  const end = new Date(S.data.contractEnd + "T12:00:00");
+  const days = Math.round((end - new Date().setHours(12, 0, 0, 0)) / 86400000);
+  if (days > 70) return "";
+  const when = `${end.getDate()} ${MONTHS[end.getMonth()]}`;
+  return `<section class="contract"><div style="font-size:24px">📅</div><div>
+    <div style="font-weight:600">${days < 0 ? `Your contract ended on ${when}` : days === 0 ? "Your contract ends today" : `Your contract ends in ${days} day${days === 1 ? "" : "s"}, on ${when}`}</div>
+    <div class="small sec">${days < 0 ? "If it was extended, set the new end date in the Mac app's Settings." : "Ask about an extension if you haven't yet."}</div></div></section>`;
+}
+
+function monthView(m) {
+  if (!m) return `<div class="empty">No data for this month.</div>`;
+  const d = S.data, p = m.payslip;
+  const isNow = m.key === todayKey();
+  const next = m.next;
+  const tiles = [
+    ["Weekdays", hrs(m.weekday), "Normal rate", "sec"],
+    ["Sundays", hrs(m.sunday), `${d.sundayPercent} % rate`, "", "var(--orange)"],
+    ...(m.holiday > 0 ? [["Public holidays", hrs(m.holiday), "200 % rate", "", "var(--red)"]] : []),
+    ["Overtime", hrs(m.overtime), `Paid in ${monthName(next.key)}`, "", "var(--blue)"],
+  ];
+  const open = S.open[m.key] ?? p.real;
+  const shifts = m.weeks.reduce((a, w) => a + w.shifts.length, 0);
+  return `
+    ${contractBanner()}
+    <section>
+      <div class="label">Paid hours</div>
+      <div class="big">${hrs(m.hours)}</div>
+      <div class="callout sec">${m.shifts} shift${m.shifts === 1 ? "" : "s"}, ${num(m.hours)} hours in total. Shifts over ${hrs(d.noBreakUpTo)} have a ${d.breakMinutes}-minute unpaid break.</div>
+      ${isNow && m.soFar < m.hours ? `<div class="progress"><div style="width:${(m.soFar / m.hours * 100).toFixed(1)}%"></div></div>
+        <div class="callout sec">${hrs(m.soFar)} worked so far, ${hrs(m.hours - m.soFar)} still scheduled</div>` : ""}
+    </section>
+    <section class="tiles ${tiles.length === 4 ? "four" : ""}">
+      ${tiles.map(([t, v, n, cls, col]) => `<div class="card tile"><div class="t">${t}</div><div class="v">${v}</div>
+        <div class="n ${cls}" ${col ? `style="color:${col}"` : ""}>${n}</div></div>`).join("")}
+    </section>
+    <section class="pay ${p.real ? "" : "est"}">
+      <div class="head">${p.real ? I.check : "⏳"} ${monthYear(m.key)} payslip${p.real ? "" : " (estimate)"}</div>
+      <div class="amount">${p.real ? `${money(p.paid)} paid` : `≈ ${money(p.net)} net`}</div>
+      <div class="small sec">${p.real ? `The estimate was ${money(p.estimate)}.` : `${money(p.gross)} gross. Arrives at the end of ${monthName(m.key)}.`}</div>
+      <div class="lines ${open ? "" : "closed"}">
+        ${p.lines.map(l => `<div class="row ${l.amount < 0 ? "neg" : ""}"><span class="sec">${esc(l.label)}</span><span class="a">${money(l.amount)}</span></div>`).join("")}
+        <div class="row total"><span>Net</span><span class="a">${money(p.net)}</span></div>
+      </div>
+      <button class="toggle" data-toggle="${m.key}">${open ? "Hide details" : "Show details"}</button>
+      ${p.warning ? `<div class="warn"><span>${I.warn}</span><span>${esc(p.warning)} A shift there probably changed.</span></div>` : ""}
+    </section>
+    ${findMonth(next.key) ? `<section class="card"><button class="link-row" data-go="${next.key}">
+      <span class="grow">Overtime and Sundays from ${monthName(m.key)} are paid in ${monthName(next.key)}</span>
+      <b class="num">${next.real ? "" : "≈ "}${money(next.net)}</b><span class="chev">›</span></button></section>` : ""}
+    ${d.holidaySaved ? `<section class="holiday"><div class="sun">☀︎</div><div>
+      <div class="small sec">Holiday allowance saved</div>
+      <div style="font-size:20px;font-weight:600" class="num">${money(d.holidaySaved.amount)}</div>
+      <div class="small sec">Collected so far, from your ${monthYear(d.holidaySaved.asOf)} payslip. Paid out with the May payslip.</div></div></section>` : ""}
+    ${shifts === 0 ? `<div class="empty">No shifts in your calendar for ${monthYear(m.key)}.</div>` : `
+      <h2>Shifts</h2>
+      ${m.weeks.map(w => `<section class="card week">
+        <div class="wh"><span class="grow nowrap">${weekLabel(w)}</span>
+          ${w.overtime > 0 ? `<span class="badge ot">+${hrs(w.overtime)} overtime${w.countedIn ? ` (${monthName(w.countedIn).slice(0, 3)})` : ""}</span>` : ""}
+          <span class="num">${hrs(w.hours)}</span></div>
+        ${w.shifts.map(shiftRow).join("")}
+      </section>`).join("")}`}`;
+}
+
+function shiftRow(s) {
+  const dt = new Date(s.date + "T12:00:00");
+  const col = s.holiday ? "var(--red)" : s.sunday ? "var(--orange)" : "";
+  return `<div class="shift ${s.past ? "" : "future"}">
+    <div class="day"><div class="d1" ${col ? `style="color:${col}"` : ""}>${DAYS[dt.getDay()]}</div><div class="d2">${dt.getDate()}</div></div>
+    <div class="mid"><div class="num">${s.start} – ${s.end}</div>
+      <div class="small sec">${hrs(s.length)}, ${s.breakMinutes > 0 ? `${s.breakMinutes} min break` : "no break"}</div></div>
+    ${s.past ? "" : `<span class="badge up">Upcoming</span>`}
+    ${s.holiday ? `<span class="badge hol">200 %</span>` : s.sunday ? `<span class="badge sun">${S.data.sundayPercent} %</span>` : ""}
+    <div class="hrs">${hrs(s.paid)}</div></div>`;
+}
+
+function yearView(y) {
+  const bars = y.bars, paid = bars.filter(b => b.real);
+  const total = bars.reduce((a, b) => a + b.net, 0), paidSum = paid.reduce((a, b) => a + b.net, 0);
+  const t = y.tax;
+  return `
+    <section class="seg">${years().map(v => `<button data-year="${v}" class="${v === y.year ? "on" : ""}">${v}</button>`).join("")}</section>
+    <section class="stats">
+      <div class="card tile"><div class="t">Hours worked</div><div class="v">${num(y.hours)} h</div><div class="n sec">${y.shifts} shifts</div></div>
+      <div class="card tile"><div class="t">Net pay</div><div class="v">${money(y.net)}</div><div class="n sec">${paid.length === 12 ? "All paid" : paid.length ? `${money(paidSum)} paid` : "Estimated"}</div></div>
+    </section>
+    <h2>Net pay by month</h2>
+    <section class="card chart">${chart(bars)}
+      <div class="legend"><span><span class="dot" style="background:var(--green)"></span>Received</span>
+        <span><span class="dot" style="background:var(--ter)"></span>Estimate</span><span>Tap a bar to open the month</span></div>
+    </section>
+    <h2>Calendar check</h2>
+    ${checks(y)}
+    <h2>For your ${y.year} tax return</h2>
+    ${t.payslips === 0 && !t.statement ? `<div class="sec callout">No payslips for ${y.year} yet.</div>` : `
+      ${t.statement ? `<div class="callout sec">From your annual statement (jaaropgaaf). These are the numbers to enter for this job.</div>
+        <section class="card table" style="margin-top:8px">
+          ${trow("Wage for payroll taxes", t.statement.wage, true)}${trow("Payroll taxes deducted", t.statement.taxDeducted, true)}
+          ${trow("Labour tax credit (already applied)", t.statement.labourCredit)}${trow("Wage for health insurance (Zvw)", t.statement.wageZvw)}
+        </section>` : `<div class="callout sec">${t.complete ? `From your ${t.payslips} payslips. Your annual statement (jaaropgaaf) usually arrives in January or February ${y.year + 1}; use its numbers for the return.` : `From your ${t.payslips} payslips so far. The year isn't complete yet.`}</div>`}
+      <div style="font-weight:600;font-size:15px;margin:14px 0 6px">From your payslips</div>
+      <section class="card table">
+        ${t.fiscalWage > 0 ? trow("Taxable wage (year to date)", t.fiscalWage, true) : ""}
+        ${trow("Payroll tax deducted", t.tax, true)}${trow("Gross pay", t.gross)}${trow("Pension contributions", t.pension)}
+        ${trow("Travel allowance (tax-free)", t.travel)}${trow("Net paid to your bank", t.net)}
+      </section>
+      ${t.missing.length ? `<div class="warn">${I.warn} Missing payslips: ${t.missing.map(monthName).join(", ")}. Totals leave them out.</div>` : ""}`}`;
+}
+const trow = (l, v, b) => `<div class="row ${b ? "b" : ""}"><span class="l">${l}</span><span class="a num">${money(v)}</span></div>`;
+
+function chart(bars) {
+  const W = 340, H = 190, top = 18, bottom = 20, left = 24, right = 2;
+  const max = Math.max(1000, ...bars.map(b => b.net)) * 1.08;
+  const bw = (W - left - right) / 12;
+  const y = v => top + (H - top - bottom) * (1 - v / max);
+  const real = bars.filter(b => b.real), avg = real.length ? real.reduce((a, b) => a + b.net, 0) / real.length : 0;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Net pay by month">`;
+  for (const g of [1000, 2000, 3000, 4000]) if (g < max) s += `<line x1="${left}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="var(--sep)" stroke-width=".5"/><text x="0" y="${y(g) + 3}" font-size="8" fill="var(--sec)">€${g / 1000}k</text>`;
+  bars.forEach((b, i) => {
+    const x = left + i * bw + 3, w = bw - 6, yy = y(b.net);
+    s += `<g data-go="${b.month}" style="cursor:pointer"><rect x="${x - 3}" y="${top}" width="${bw}" height="${H - top}" fill="transparent"/>
+      <rect x="${x}" y="${yy}" width="${w}" height="${H - bottom - yy}" rx="3" fill="${b.real ? "var(--green)" : "var(--ter)"}"/>
+      <text x="${x + w / 2}" y="${yy - 3}" font-size="7.5" fill="var(--sec)" text-anchor="middle">${Math.round(b.net)}</text>
+      <text x="${x + w / 2}" y="${H - 6}" font-size="9" fill="var(--sec)" text-anchor="middle">${MONTHS[i][0]}</text></g>`;
+  });
+  if (avg) s += `<line x1="${left}" x2="${W}" y1="${y(avg)}" y2="${y(avg)}" stroke="var(--sec)" stroke-width=".8" stroke-dasharray="3 3"/>`;
+  return s + "</svg>";
+}
+
+function checks(y) {
+  const n = y.bars.filter(b => b.real).length;
+  if (!n) return `<div class="sec callout">No payslips for ${y.year} yet.</div>`;
+  if (!y.checks.length) return `<div class="callout" style="color:var(--green)">All ${n} payslips match the hours in your calendar.</div>`;
+  return `<div class="callout sec" style="margin-bottom:8px">Each payslip pays the extra hours of the month before. In these months your calendar adds up to something else.</div>
+    <section class="card">${y.checks.map(c => `<div class="check">
+      <div class="t"><span style="color:var(--orange)">${I.warn}</span>${monthName(c.work)} shifts, paid in ${monthName(c.pay)}</div>
+      ${c.items.map(i => { const diff = i.calendar - i.paid; return `<div class="small sec">${i.kind}: payslip ${hrs(i.paid)}, calendar ${hrs(i.calendar)} (${diff > 0 ? `${hrs(diff)} more in the calendar` : `${hrs(-diff)} more on the payslip`})</div>`; }).join("")}
+      ${c.note ? `<div class="foot sec" style="margin-top:4px">ⓘ ${esc(c.note)}</div>` : ""}
+      ${findMonth(c.work) ? `<button data-go="${c.work}">Show ${monthName(c.work)}</button>` : ""}
+    </div>`).join("")}</section>`;
+}
+
+function sheet() {
+  const y = yearOf(S.month);
+  const now = todayKey();
+  return `<div class="sheet-bg" id="sheetbg"><div class="sheet" role="dialog" aria-label="Choose month">
+    <div class="grab"></div>
+    <div class="seg">${years().map(v => `<button data-sheetyear="${v}" class="${v === y.year ? "on" : ""}">${v}</button>`).join("")}</div>
+    <div class="card months">${y.months.map(m => {
+      const bar = y.bars.find(b => b.month === m.key);
+      const hasPay = bar && (bar.real || m.shifts > 0 || (findMonth(shiftKey(m.key, -1)) || {}).shifts > 0);
+      return `<button class="mrow ${m.key === S.month ? "sel" : ""} ${!m.shifts && !(bar && bar.real) ? "dim" : ""}" data-go="${m.key}">
+        <span class="grow"><span style="${m.key === now ? "font-weight:600" : ""}">${monthName(m.key)}</span>
+          <div class="small ${m.key === now ? "" : "sec"}" ${m.key === now ? 'style="color:var(--tint)"' : ""}>${m.key === now ? "This month" : m.shifts ? `${m.shifts} shift${m.shifts === 1 ? "" : "s"}` : ""}</div></span>
+        <span class="r"><div class="num">${m.shifts ? `${num(m.hours)} h` : "–"}</div>
+          <div class="small num ${bar && bar.real ? "" : "sec"}" ${bar && bar.real ? 'style="color:var(--green)"' : ""}>${hasPay ? `${bar.real ? "✓" : "≈"} ${money(bar.net)}` : ""}</div></span></button>`;
+    }).join("")}</div></div></div>`;
+}
+
+// ---------- events ----------
+function bind() {
+  const on = (sel, fn) => document.querySelectorAll(sel).forEach(el => el.addEventListener("click", fn));
+  on("#prev", () => go(shiftKey(S.month, -1)));
+  on("#next", () => go(shiftKey(S.month, 1)));
+  on("#today", () => go(todayKey()));
+  on("#pick", () => { S.sheet = true; render(); });
+  on("#sheetbg", e => { if (e.target.id === "sheetbg") { S.sheet = false; render(); } });
+  on("[data-go]", e => { e.stopPropagation(); go(e.currentTarget.dataset.go); });
+  on("[data-tab]", e => { S.tab = e.currentTarget.dataset.tab; render(); scrollTo(0, 0); });
+  on("[data-year]", e => { const y = e.currentTarget.dataset.year; S.month = `${y}${S.month.slice(4)}`; if (!findMonth(S.month)) S.month = `${y}-01`; render(); });
+  on("[data-sheetyear]", e => { const y = e.currentTarget.dataset.sheetyear; S.month = `${y}${S.month.slice(4)}`; render(); });
+  on("[data-toggle]", e => { const k = e.currentTarget.dataset.toggle; const m = findMonth(k); S.open[k] = !(S.open[k] ?? m.payslip.real); render(); });
+  on("#lockbtn", () => { forget(); lockScreen(); });
+}
+// swipe between months
+let sx = null, sy = null;
+addEventListener("touchstart", e => { if (S.tab !== "month" || S.sheet) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+addEventListener("touchend", e => {
+  if (sx === null) return;
+  const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) go(shiftKey(S.month, dx < 0 ? 1 : -1));
+}, { passive: true });
+// refresh when the app comes back to the front
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.pass && S.token && S.data) load(); });
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+if (S.pass && S.token) load(); else { forget(); lockScreen(); }
+</script>
+</body>
+</html>
