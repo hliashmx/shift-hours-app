@@ -122,9 +122,10 @@ nav button.on { color: var(--tint); }
 nav svg.i { width: 26px; height: 26px; }
 
 /* year */
-.seg { display: flex; background: rgba(118,118,128,.12); border-radius: 9px; padding: 2px; }
+.seg { display: flex; margin-bottom: 0; background: rgba(118,118,128,.12); border-radius: 9px; padding: 2px; }
 .seg button { flex: 1; padding: 6px 0; border-radius: 7px; font-size: 14px; font-weight: 500; }
 .seg button.on { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.stats .tile .n { white-space: normal; }
 .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .chart { padding: 12px 10px 8px; }
 .chart svg { width: 100%; height: auto; display: block; }
@@ -162,11 +163,43 @@ nav svg.i { width: 26px; height: 26px; }
 .error { color: var(--red); font-size: 15px; min-height: 20px; }
 .status { text-align: center; margin-top: 22px; }
 .status button { color: var(--tint); }
-@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+.status .spin { display: inline-block; width: 11px; height: 11px; border: 1.5px solid var(--ter); border-top-color: var(--sec); border-radius: 50%; animation: rot .8s linear infinite; vertical-align: -1px; margin-right: 5px; }
+@keyframes rot { to { transform: rotate(360deg); } }
+.stale { color: var(--orange); }
+/* now / next shift */
+.now { padding: 12px 14px; display: flex; gap: 12px; align-items: center; }
+.now .ic { width: 38px; height: 38px; border-radius: 19px; display: grid; place-items: center; flex: none; background: var(--blue-bg); color: var(--tint); }
+.now.live .ic { background: var(--green-bg); color: var(--green); }
+.now .grow { flex: 1; min-width: 0; }
+.now .k { font-size: 13px; color: var(--sec); }
+.now .t1 { font-weight: 600; }
+.now .progress { margin: 7px 0 0; max-width: none; height: 5px; }
+.now.live .progress div { background: var(--green); }
+.pill { font-size: 13px; font-weight: 600; color: var(--tint); background: var(--blue-bg); padding: 5px 11px; border-radius: 14px; }
+.delta { font-size: 13px; font-weight: 600; padding: 1px 7px; border-radius: 9px; margin-left: 6px; vertical-align: 2px; }
+.delta.upv { color: var(--green); background: var(--green-bg); } .delta.dn { color: var(--sec); background: rgba(127,127,127,.12); }
+.shift.today { background: var(--blue-bg); }
+.shift:active { background: var(--sep); }
+.shift .chev { margin-left: -4px; }
+/* pull to refresh */
+#ptr { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 58px); z-index: 4; width: 30px; height: 30px; margin-left: -15px;
+  border-radius: 15px; background: var(--card); box-shadow: 0 1px 6px rgba(0,0,0,.15); display: grid; place-items: center;
+  opacity: 0; transform: translateY(-20px); transition: opacity .15s; pointer-events: none; }
+#ptr span { width: 14px; height: 14px; border: 2px solid var(--ter); border-top-color: var(--tint); border-radius: 50%; }
+#ptr.go span { animation: rot .8s linear infinite; }
+/* month change */
+main.slide-l { animation: sl .22s ease-out; } main.slide-r { animation: sr .22s ease-out; }
+@keyframes sl { from { transform: translateX(28px); opacity: .3; } } @keyframes sr { from { transform: translateX(-28px); opacity: .3; } }
+.detail .row { padding: 8px 0; font-size: 16px; } .detail .row + .row { border-top: .5px solid var(--sep); }
+.detail h3 { margin: 4px 0 2px; font-size: 22px; } .detail .card { padding: 4px 14px; margin-top: 12px; }
+.ghost { width: 100%; padding: 12px; border-radius: 12px; color: var(--tint); font-weight: 600; background: var(--blue-bg); margin-top: 8px; }
+.hint { margin-top: 18px; font-size: 13px; color: var(--sec); text-align: center; }
+@media (prefers-reduced-motion: reduce) { .sheet, main.slide-l, main.slide-r { animation: none; } }
 </style>
 </head>
 <body>
 <div id="app"></div>
+<div id="ptr" aria-hidden="true"><span></span></div>
 <script>
 "use strict";
 const $ = (s, el = document) => el.querySelector(s);
@@ -192,59 +225,107 @@ const I = {
   year: '<svg class="i" viewBox="0 0 24 24"><path d="M5 20V12M10 20V6M15 20v-9M20 20V9"/></svg>',
   check: '<svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><circle cx="12" cy="12" r="9" fill="currentColor" stroke="none"/><path d="M8 12.5l3 3 5-6" stroke="#fff"/></svg>',
   warn: "⚠︎",
+  clock: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  play: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M10 8.8v6.4l5-3.2z" fill="currentColor"/></svg>',
 };
 
 // ---------- data: fetch + decrypt ----------
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const keys = new Map();   // salt → derived key: PBKDF2 with 310k rounds takes a while on a phone, do it once
 async function decrypt(env, pass) {
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(env.salt), iterations: env.iter, hash: "SHA-256" },
-    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const id = env.salt + env.iter;
+  let key = keys.get(id);
+  if (!key) {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+    key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(env.salt), iterations: env.iter, hash: "SHA-256" },
+      base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    keys.set(id, key);
+  }
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(env.iv) }, key, b64(env.ct));
   return JSON.parse(new TextDecoder().decode(plain));
 }
 // the data lives in a PRIVATE repository: only a read-only key from the setup code can fetch it
 const DATA_URL = "https://api.github.com/repos/hliashmx/shift-hours-data/contents/data.enc?ref=main";
 async function fetchEnv() {
-  const r = await fetch(DATA_URL, { cache: "no-store",
-    headers: { Authorization: `Bearer ${S.token}`, Accept: "application/vnd.github.raw+json" } });
+  const headers = { Authorization: `Bearer ${S.token}`, Accept: "application/vnd.github.raw+json" };
+  const etag = localStorage.getItem("sh.etag");
+  if (etag && S.data) headers["If-None-Match"] = etag;   // unchanged → 304, nothing to download or decrypt
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 15000);
+  let r;
+  try { r = await fetch(DATA_URL, { cache: "no-store", headers, signal: ctl.signal }); } finally { clearTimeout(timer); }
+  if (r.status === 304) return null;
   if (r.status === 401 || r.status === 403 || r.status === 404) { const e = new Error("key"); e.key = true; throw e; }
   if (!r.ok) throw new Error("HTTP " + r.status);
   const env = await r.json();
   localStorage.setItem("sh.env", JSON.stringify(env));   // offline copy (still encrypted)
+  if (r.headers.get("ETag")) localStorage.setItem("sh.etag", r.headers.get("ETag"));
   return env;
 }
 
-const S = { data: null, month: todayKey(), tab: "month", open: {}, sheet: false, offline: false,
-  pass: localStorage.getItem("sh.pass"), token: localStorage.getItem("sh.token") };
-function forget() { for (const k of ["sh.pass", "sh.token", "sh.env"]) localStorage.removeItem(k); S.pass = S.token = S.data = null; }
+const S = { data: null, month: todayKey(), tab: "month", open: {}, sheet: false, shift: null, offline: false, busy: false,
+  chart: "net", pass: localStorage.getItem("sh.pass"), token: localStorage.getItem("sh.token") };
+function forget() {
+  for (const k of ["sh.pass", "sh.token", "sh.env", "sh.etag", "sh.data"]) localStorage.removeItem(k);
+  S.pass = S.token = S.data = null; keys.clear();
+}
 
-async function load() {
+// open with what this iPhone already has, then ask GitHub for anything newer
+async function start() {
+  const cached = localStorage.getItem("sh.data");
+  if (cached) {
+    try { S.data = JSON.parse(cached); } catch { S.data = null; }
+    if (S.data) { S.month = defaultMonth(); render(); }
+  }
+  if (!S.data) {
+    const env = JSON.parse(localStorage.getItem("sh.env") || "null");
+    if (env) try { S.data = await decrypt(env, S.pass); S.month = defaultMonth(); render(); } catch {}
+  }
+  await load();
+}
+
+let loading = null;
+function load() { return loading ||= refresh().finally(() => { loading = null; }); }
+async function refresh() {
+  S.busy = true; status();
   let env;
   try { env = await fetchEnv(); S.offline = false; }
   catch (e) {
+    S.busy = false;
     if (e.key) { forget(); lockScreen("The access key in this setup code doesn't work any more. Copy a new setup code on your Mac."); return; }
-    env = JSON.parse(localStorage.getItem("sh.env") || "null"); S.offline = true;
+    S.offline = true;
+    if (S.data) { status(); return; }
+    env = JSON.parse(localStorage.getItem("sh.env") || "null");
+    if (!env) { lockScreen("Couldn't load your data. Check your connection and try again.", true); return; }
   }
-  if (!env) { lockScreen("Couldn't load your data. Check your connection and try again."); return; }
-  try { S.data = await decrypt(env, S.pass); }
+  S.busy = false;
+  if (!env) { status(); return; }   // 304: what's on screen is current
+  let data;
+  try { data = await decrypt(env, S.pass); }
   catch { forget(); lockScreen("The passphrase in this setup code doesn't match. Copy a new setup code on your Mac."); return; }
-  if (!findMonth(S.month)) S.month = lastMonthKey();
-  render();
+  const first = !S.data;
+  const changed = first || JSON.stringify(data) !== JSON.stringify(S.data);
+  S.data = data;
+  localStorage.setItem("sh.data", JSON.stringify(data));
+  if (first) S.month = defaultMonth();
+  if (!findMonth(S.month)) S.month = defaultMonth();
+  if (changed) render(); else status();
 }
 
-function lockScreen(error = "") {
+function lockScreen(error = "", retry = false) {
+  const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
   $("#app").innerHTML = `
   <form class="lock" id="lock" autocomplete="off">
     <h1>Shift Hours</h1>
     <div class="sec">On your Mac, open Shift Hours › Settings › iPhone and click <b>Copy Setup Code</b>. Then paste it here. You only need to do this once on this iPhone.</div>
     <input id="pass" type="password" placeholder="Setup code" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
-    <div class="error" id="err">${esc(error)}</div>
-    <button class="btn" id="go" type="submit">Unlock</button>
+    <div class="error" id="err" role="alert">${esc(error)}</div>
+    <button class="btn" id="go" type="submit">${retry ? "Try Again" : "Unlock"}</button>
+    ${navigator.clipboard && navigator.clipboard.readText && !retry ? `<button class="ghost" id="paste" type="button">Paste Setup Code</button>` : ""}
+    ${standalone ? "" : `<div class="hint">Tip: tap Share › <b>Add to Home Screen</b> to open Shift Hours like an app.</div>`}
   </form>`;
-  $("#lock").onsubmit = async e => {
-    e.preventDefault();
-    const code = $("#pass").value.trim(); if (!code) return;
+  if (retry && S.pass && S.token) { $("#pass").classList.add("hidden"); $("#lock").onsubmit = e => { e.preventDefault(); $("#go").disabled = true; load(); }; return; }
+  const unlock = async code => {
+    code = code.trim(); if (!code) return;
     let setup;
     try { setup = JSON.parse(new TextDecoder().decode(b64(code.replace(/-/g, "+").replace(/_/g, "/")))); } catch {}
     if (!setup || !setup.t || !setup.p) { $("#err").textContent = "That isn't a setup code. Copy it again on your Mac."; return; }
@@ -253,38 +334,76 @@ function lockScreen(error = "") {
     localStorage.setItem("sh.pass", S.pass); localStorage.setItem("sh.token", S.token);
     await load();
   };
+  $("#lock").onsubmit = e => { e.preventDefault(); unlock($("#pass").value); };
+  const paste = $("#paste");
+  if (paste) paste.onclick = async () => {
+    try { const t = await navigator.clipboard.readText(); $("#pass").value = t; unlock(t); }
+    catch { $("#err").textContent = "Couldn't read the clipboard. Paste the code into the box instead."; }
+  };
 }
 
 // ---------- lookups ----------
 const years = () => S.data.years.map(y => y.year);
 const yearOf = key => S.data.years.find(y => y.year === +key.slice(0, 4));
 function findMonth(key) { const y = yearOf(key); return y && y.months.find(m => m.key === key); }
-function lastMonthKey() { const ys = S.data.years; const y = ys.find(y => y.year === new Date().getFullYear()) || ys[ys.length - 1]; return y.months[0].key; }
+/** this month if the data has it, else the latest month with shifts */
+function defaultMonth() {
+  if (findMonth(todayKey())) return todayKey();
+  const all = S.data.years.flatMap(y => y.months).filter(m => m.shifts > 0 && m.key <= todayKey());
+  return (all[all.length - 1] || S.data.years[S.data.years.length - 1].months[0]).key;
+}
 function shiftKey(key, n) { let y = +key.slice(0, 4), m = +key.slice(5, 7) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return `${y}-${String(m + 1).padStart(2, "0")}`; }
-function go(key) { if (findMonth(key)) { S.month = key; S.tab = "month"; S.sheet = false; render(); scrollTo(0, 0); } }
+function go(key, dir = 0) {
+  if (!findMonth(key)) return;
+  if (!dir && S.tab === "month") dir = key > S.month ? 1 : key < S.month ? -1 : 0;
+  S.month = key; S.tab = "month"; S.sheet = false; S.shift = null; render(dir); scrollTo(0, 0);
+}
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+/** every shift across the data, in time order (times are in the shop's time zone, the same as this iPhone's in practice) */
+function allShifts() {
+  return S.data.years.flatMap(y => y.months.flatMap(m => m.weeks.flatMap(w => w.shifts)))
+    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+}
+const at = (date, hm) => new Date(`${date}T${hm}:00`);
 
 // ---------- render ----------
-function render() {
+function render(dir = 0) {
   const d = S.data;
   const m = findMonth(S.month);
+  const away = S.month !== todayKey() && findMonth(todayKey());
   const head = S.tab === "month" ? `
     <button class="icon-btn" id="prev" aria-label="Previous month" ${findMonth(shiftKey(S.month, -1)) ? "" : "disabled"}>${I.left}</button>
-    <h1><button id="pick" aria-label="Choose month">${monthYear(S.month)} ${I.down}</button></h1>
+    <h1><button id="pick" aria-label="Choose month, now ${monthYear(S.month)}">${monthYear(S.month)} ${I.down}</button></h1>
     <button class="icon-btn" id="next" aria-label="Next month" ${findMonth(shiftKey(S.month, 1)) ? "" : "disabled"}>${I.right}</button>`
     : `<div style="width:40px"></div><h1>${S.month.slice(0, 4)} overview</h1><div style="width:40px"></div>`;
   $("#app").innerHTML = `
     <header>${head}</header>
-    <main id="main">${S.tab === "month" ? monthView(m) : yearView(yearOf(S.month))}
-      <div class="status foot sec">${S.offline ? "Offline. " : ""}Updated ${ago(d.generated)} from your Mac.
-        <button id="lockbtn">Sign out</button></div>
+    <main id="main" class="${dir > 0 ? "slide-l" : dir < 0 ? "slide-r" : ""}">
+      ${S.tab === "month" && away ? `<div style="text-align:center;margin:-4px 0 12px"><button class="pill" id="today">Back to ${monthName(todayKey())}</button></div>` : ""}
+      ${S.tab === "month" ? monthView(m) : yearView(yearOf(S.month))}
+      <div class="status foot sec" id="status"></div>
     </main>
     <nav>
-      <button data-tab="month" class="${S.tab === "month" ? "on" : ""}">${I.month}Month</button>
-      ${S.month !== todayKey() && S.tab === "month" ? `<button id="today">${I.today}This month</button>` : ""}
-      <button data-tab="year" class="${S.tab === "year" ? "on" : ""}">${I.year}Year</button>
+      <button data-tab="month" class="${S.tab === "month" ? "on" : ""}" aria-label="Month">${I.month}Month</button>
+      <button data-tab="year" class="${S.tab === "year" ? "on" : ""}" aria-label="Year">${I.year}Year</button>
     </nav>
-    ${S.sheet ? sheet() : ""}`;
+    ${S.sheet ? sheet() : ""}${S.shift ? shiftSheet(S.shift) : ""}`;
+  status();
   bind();
+}
+
+/** the line at the bottom: when the Mac last sent data, and whether this iPhone is checking for more */
+function status() {
+  const el = $("#status"); if (!el || !S.data) return;
+  const age = (Date.now() - new Date(S.data.generated)) / 3600000;
+  el.innerHTML = `${S.busy ? `<span class="spin"></span>Updating… ` : S.offline ? "Offline. " : ""}
+    <span class="${age > 30 ? "stale" : ""}">Updated ${ago(S.data.generated)} from your Mac.</span>
+    ${age > 30 ? `<div class="stale" style="margin-top:3px">Your Mac sends new data every morning at 07:00 when it's awake. Open Shift Hours on the Mac to send it now.</div>` : ""}
+    <div style="margin-top:6px"><button id="reload">Refresh</button> · <button id="lockbtn">Sign out…</button></div>`;
+  $("#reload").onclick = () => load();
+  $("#lockbtn").onclick = () => {
+    if (confirm("Sign out of Shift Hours on this iPhone? You'll need a new setup code from your Mac to sign in again.")) { forget(); lockScreen(); }
+  };
 }
 
 function ago(iso) {
@@ -293,6 +412,14 @@ function ago(iso) {
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400 * 1.5) return `${Math.round(s / 3600)} h ago`;
   return `${Math.round(s / 86400)} days ago`;
+}
+const dur = mins => { mins = Math.max(0, Math.round(mins)); const h = Math.floor(mins / 60), m = mins % 60; return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`; };
+function dayWord(iso) {
+  const t = todayISO(), dt = new Date(iso + "T12:00:00");
+  const diff = Math.round((dt - new Date(t + "T12:00:00")) / 86400000);
+  if (diff === 0) return "Today"; if (diff === 1) return "Tomorrow";
+  if (diff > 1 && diff < 7) return ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][dt.getDay()];
+  return `${DAYS[dt.getDay()]} ${dt.getDate()} ${MONTHS[dt.getMonth()].slice(0, 3)}`;
 }
 
 function contractBanner() {
@@ -305,11 +432,36 @@ function contractBanner() {
     <div class="small sec">${days < 0 ? "If it was extended, set the new end date in the Mac app's Settings." : "Ask about an extension if you haven't yet."}</div></div></section>`;
 }
 
+/** "On shift now" with a live bar, or the next shift coming up */
+function nowCard() {
+  const now = new Date();
+  const list = allShifts();
+  const cur = list.find(s => at(s.date, s.start) <= now && now < at(s.date, s.end));
+  if (cur) {
+    const a = at(cur.date, cur.start), b = at(cur.date, cur.end);
+    const pct = (now - a) / (b - a) * 100;
+    return `<section class="card now live" data-shift="${cur.date}|${cur.start}"><div class="ic">${I.play}</div><div class="grow">
+      <div class="k">On shift now</div><div class="t1 num">${cur.start} – ${cur.end} · ${dur((b - now) / 60000)} to go</div>
+      <div class="progress"><div style="width:${pct.toFixed(1)}%"></div></div></div></section>`;
+  }
+  const nx = list.find(s => at(s.date, s.start) > now);
+  if (!nx) return "";
+  const mins = (at(nx.date, nx.start) - now) / 60000;
+  const left = list.filter(s => at(s.date, s.start) > now && s.date.slice(0, 7) === todayKey()).length;
+  return `<section class="card now" data-shift="${nx.date}|${nx.start}"><div class="ic">${I.clock}</div><div class="grow">
+    <div class="k">Next shift${mins < 60 * 18 ? ` · in ${dur(mins)}` : ""}</div>
+    <div class="t1 num">${dayWord(nx.date)}, ${nx.start} – ${nx.end}</div>
+    <div class="small sec">${hrs(nx.paid)} paid${nx.sunday ? ` · Sunday, ${S.data.sundayPercent} %` : ""}${nx.holiday ? " · public holiday, 200 %" : ""}${left > 1 ? ` · ${left} shifts left in ${monthName(todayKey())}` : ""}</div></div>
+    <span class="chev">›</span></section>`;
+}
+
 function monthView(m) {
   if (!m) return `<div class="empty">No data for this month.</div>`;
   const d = S.data, p = m.payslip;
   const isNow = m.key === todayKey();
   const next = m.next;
+  const prev = findMonth(shiftKey(m.key, -1));
+  const delta = prev && prev.hours > 0 && m.hours > 0 && (!isNow || m.soFar >= m.hours) ? m.hours - prev.hours : null;
   const tiles = [
     ["Weekdays", hrs(m.weekday), "Normal rate", "sec"],
     ["Sundays", hrs(m.sunday), `${d.sundayPercent} % rate`, "", "var(--orange)"],
@@ -320,11 +472,12 @@ function monthView(m) {
   const shifts = m.weeks.reduce((a, w) => a + w.shifts.length, 0);
   return `
     ${contractBanner()}
+    ${isNow ? nowCard() : ""}
     <section>
       <div class="label">Paid hours</div>
-      <div class="big">${hrs(m.hours)}</div>
+      <div class="big">${hrs(m.hours)}${delta !== null && Math.abs(delta) >= .25 ? `<span class="delta ${delta > 0 ? "upv" : "dn"}">${delta > 0 ? "+" : "−"}${hrs(Math.abs(delta))} vs ${monthName(prev.key).slice(0, 3)}</span>` : ""}</div>
       <div class="callout sec">${m.shifts} shift${m.shifts === 1 ? "" : "s"}, ${num(m.hours)} hours in total. Shifts over ${hrs(d.noBreakUpTo)} have a ${d.breakMinutes}-minute unpaid break.</div>
-      ${isNow && m.soFar < m.hours ? `<div class="progress"><div style="width:${(m.soFar / m.hours * 100).toFixed(1)}%"></div></div>
+      ${isNow && m.soFar < m.hours ? `<div class="progress" role="progressbar" aria-valuenow="${Math.round(m.soFar / m.hours * 100)}" aria-valuemin="0" aria-valuemax="100"><div style="width:${(m.soFar / m.hours * 100).toFixed(1)}%"></div></div>
         <div class="callout sec">${hrs(m.soFar)} worked so far, ${hrs(m.hours - m.soFar)} still scheduled</div>` : ""}
     </section>
     <section class="tiles ${tiles.length === 4 ? "four" : ""}">
@@ -334,12 +487,12 @@ function monthView(m) {
     <section class="pay ${p.real ? "" : "est"}">
       <div class="head">${p.real ? I.check : "⏳"} ${monthYear(m.key)} payslip${p.real ? "" : " (estimate)"}</div>
       <div class="amount">${p.real ? `${money(p.paid)} paid` : `≈ ${money(p.net)} net`}</div>
-      <div class="small sec">${p.real ? `The estimate was ${money(p.estimate)}.` : `${money(p.gross)} gross. Arrives at the end of ${monthName(m.key)}.`}</div>
+      <div class="small sec">${p.real ? `The estimate was ${money(p.estimate)}${Math.abs(p.paid - p.estimate) >= 1 ? ` (${p.paid > p.estimate ? "+" : "−"}${money(Math.abs(p.paid - p.estimate))})` : ""}.` : `${money(p.gross)} gross. Arrives at the end of ${monthName(m.key)}.`}</div>
       <div class="lines ${open ? "" : "closed"}">
         ${p.lines.map(l => `<div class="row ${l.amount < 0 ? "neg" : ""}"><span class="sec">${esc(l.label)}</span><span class="a">${money(l.amount)}</span></div>`).join("")}
         <div class="row total"><span>Net</span><span class="a">${money(p.net)}</span></div>
       </div>
-      <button class="toggle" data-toggle="${m.key}">${open ? "Hide details" : "Show details"}</button>
+      <button class="toggle" data-toggle="${m.key}" aria-expanded="${open}">${open ? "Hide details" : "Show details"}</button>
       ${p.warning ? `<div class="warn"><span>${I.warn}</span><span>${esc(p.warning)} A shift there probably changed.</span></div>` : ""}
     </section>
     ${findMonth(next.key) ? `<section class="card"><button class="link-row" data-go="${next.key}">
@@ -362,29 +515,72 @@ function monthView(m) {
 function shiftRow(s) {
   const dt = new Date(s.date + "T12:00:00");
   const col = s.holiday ? "var(--red)" : s.sunday ? "var(--orange)" : "";
-  return `<div class="shift ${s.past ? "" : "future"}">
-    <div class="day"><div class="d1" ${col ? `style="color:${col}"` : ""}>${DAYS[dt.getDay()]}</div><div class="d2">${dt.getDate()}</div></div>
+  const today = s.date === todayISO();
+  return `<button class="shift ${s.past && !today ? "" : "future"} ${today ? "today" : ""}" style="width:100%;text-align:left" data-shift="${s.date}|${s.start}"
+      aria-label="${DAYS[dt.getDay()]} ${dt.getDate()} ${MONTHS[dt.getMonth()]}, ${s.start} to ${s.end}, ${hrs(s.paid)} paid">
+    <div class="day"><div class="d1" ${col ? `style="color:${col}"` : today ? 'style="color:var(--tint)"' : ""}>${today ? "Today" : DAYS[dt.getDay()]}</div><div class="d2">${dt.getDate()}</div></div>
     <div class="mid"><div class="num">${s.start} – ${s.end}</div>
       <div class="small sec">${hrs(s.length)}, ${s.breakMinutes > 0 ? `${s.breakMinutes} min break` : "no break"}</div></div>
     ${s.past ? "" : `<span class="badge up">Upcoming</span>`}
     ${s.holiday ? `<span class="badge hol">200 %</span>` : s.sunday ? `<span class="badge sun">${S.data.sundayPercent} %</span>` : ""}
-    <div class="hrs">${hrs(s.paid)}</div></div>`;
+    <div class="hrs">${hrs(s.paid)}</div></button>`;
+}
+
+function findShift(id) {
+  const [date, start] = id.split("|");
+  for (const y of S.data.years) for (const m of y.months) for (const w of m.weeks) for (const s of w.shifts)
+    if (s.date === date && s.start === start) return { s, w, m };
+  return null;
+}
+function shiftSheet(id) {
+  const f = findShift(id); if (!f) return "";
+  const { s, w, m } = f;
+  const dt = new Date(s.date + "T12:00:00");
+  const rate = s.holiday ? "Public holiday, 200 %" : s.sunday ? `Sunday, ${S.data.sundayPercent} %` : "Normal rate";
+  const counted = w.countedIn || m.key;
+  const now = new Date(), a = at(s.date, s.start), b = at(s.date, s.end);
+  const when = now < a ? `Starts in ${dur((a - now) / 60000)}` : now < b ? `On shift, ${dur((b - now) / 60000)} to go` : "Worked";
+  const notes = [];
+  if (s.sunday || s.holiday) notes.push(`The ${s.holiday ? "public holiday" : "Sunday"} extra for this shift is paid with the ${monthName(shiftKey(m.key, 1))} payslip.`);
+  if (w.overtime > 0) notes.push(`This week's overtime counts toward ${monthName(counted)} and is paid with the ${monthName(shiftKey(counted, 1))} payslip.`);
+  if (!notes.length) notes.push("Within your contract hours, so it's covered by your monthly salary.");
+  const row = (l, v) => `<div class="row"><span class="sec">${l}</span><span class="a num">${v}</span></div>`;
+  return `<div class="sheet-bg" id="shiftbg"><div class="sheet detail" role="dialog" aria-label="Shift details">
+    <div class="grab"></div>
+    <div class="small sec">${when}</div>
+    <h3>${["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][dt.getDay()]} ${dt.getDate()} ${MONTHS[dt.getMonth()]}</h3>
+    <div class="callout sec num">${s.start} – ${s.end}</div>
+    <div class="card">
+      ${row("Length", hrs(s.length))}${row("Unpaid break", s.breakMinutes > 0 ? `${s.breakMinutes} min` : "None")}
+      ${row("Paid hours", `<b>${hrs(s.paid)}</b>`)}${row("Rate", rate)}
+    </div>
+    <div class="card">
+      ${row(`Week of ${weekLabel(w)}`, hrs(w.hours))}
+      ${row("Contract hours a week", hrs(m.weekly))}
+      ${row("Overtime that week", w.overtime > 0 ? `+${hrs(w.overtime)}` : "None")}
+    </div>
+    <div class="small sec" style="margin-top:10px">${notes.join(" ")}</div>
+    <button class="ghost" id="closeshift">Done</button>
+  </div></div>`;
 }
 
 function yearView(y) {
   const bars = y.bars, paid = bars.filter(b => b.real);
-  const total = bars.reduce((a, b) => a + b.net, 0), paidSum = paid.reduce((a, b) => a + b.net, 0);
+  const paidSum = paid.reduce((a, b) => a + b.net, 0);
+  const worked = y.months.filter(m => m.hours > 0);
   const t = y.tax;
+  const hoursBars = y.months.map(m => ({ month: m.key, net: m.hours, real: m.key < todayKey() || (m.key === todayKey() && m.soFar >= m.hours) }));
   return `
     <section class="seg">${years().map(v => `<button data-year="${v}" class="${v === y.year ? "on" : ""}">${v}</button>`).join("")}</section>
-    <section class="stats">
-      <div class="card tile"><div class="t">Hours worked</div><div class="v">${num(y.hours)} h</div><div class="n sec">${y.shifts} shifts</div></div>
-      <div class="card tile"><div class="t">Net pay</div><div class="v">${money(y.net)}</div><div class="n sec">${paid.length === 12 ? "All paid" : paid.length ? `${money(paidSum)} paid` : "Estimated"}</div></div>
+    <section class="stats" style="margin-top:12px">
+      <div class="card tile"><div class="t">Hours worked</div><div class="v">${num(y.hours)} h</div><div class="n sec">${y.shifts} shifts${worked.length ? `<br>≈ ${Math.round(y.hours / worked.length)} h a month` : ""}</div></div>
+      <div class="card tile"><div class="t">Net pay</div><div class="v">${money(y.net)}</div><div class="n sec">${paid.length === 12 ? `All paid<br>≈ ${money(paidSum / 12).replace(/,\d\d/, "")} a month` : paid.length ? `${money(paidSum)} paid` : "Estimated"}</div></div>
     </section>
-    <h2>Net pay by month</h2>
-    <section class="card chart">${chart(bars)}
-      <div class="legend"><span><span class="dot" style="background:var(--green)"></span>Received</span>
-        <span><span class="dot" style="background:var(--ter)"></span>Estimate</span><span>Tap a bar to open the month</span></div>
+    <h2 style="display:flex;align-items:center;gap:10px"><span style="flex:1">${S.chart === "net" ? "Net pay" : "Paid hours"} by month</span>
+      <span class="seg" style="width:150px"><button data-chart="net" class="${S.chart === "net" ? "on" : ""}">Pay</button><button data-chart="hours" class="${S.chart === "hours" ? "on" : ""}">Hours</button></span></h2>
+    <section class="card chart">${S.chart === "net" ? chart(bars, "money") : chart(hoursBars, "hours")}
+      <div class="legend"><span><span class="dot" style="background:${S.chart === "net" ? "var(--green)" : "var(--tint)"}"></span>${S.chart === "net" ? "Received" : "Worked"}</span>
+        <span><span class="dot" style="background:var(--ter)"></span>${S.chart === "net" ? "Estimate" : "Scheduled"}</span><span>Tap a bar to open the month</span></div>
     </section>
     <h2>Calendar check</h2>
     ${checks(y)}
@@ -405,20 +601,24 @@ function yearView(y) {
 }
 const trow = (l, v, b) => `<div class="row ${b ? "b" : ""}"><span class="l">${l}</span><span class="a num">${money(v)}</span></div>`;
 
-function chart(bars) {
+function chart(bars, kind) {
   const W = 340, H = 190, top = 18, bottom = 20, left = 24, right = 2;
-  const max = Math.max(1000, ...bars.map(b => b.net)) * 1.08;
+  const isMoney = kind === "money";
+  const step = isMoney ? 1000 : 20;
+  const max = Math.max(isMoney ? 1000 : 40, ...bars.map(b => b.net)) * 1.08;
   const bw = (W - left - right) / 12;
   const y = v => top + (H - top - bottom) * (1 - v / max);
-  const real = bars.filter(b => b.real), avg = real.length ? real.reduce((a, b) => a + b.net, 0) / real.length : 0;
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Net pay by month">`;
-  for (const g of [1000, 2000, 3000, 4000]) if (g < max) s += `<line x1="${left}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="var(--sep)" stroke-width=".5"/><text x="0" y="${y(g) + 3}" font-size="8" fill="var(--sec)">€${g / 1000}k</text>`;
+  const real = bars.filter(b => b.real && b.net > 0), avg = real.length ? real.reduce((a, b) => a + b.net, 0) / real.length : 0;
+  const fill = isMoney ? "var(--green)" : "var(--tint)";
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${isMoney ? "Net pay" : "Paid hours"} by month">`;
+  for (let g = step; g < max; g += step) s += `<line x1="${left}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="var(--sep)" stroke-width=".5"/><text x="0" y="${y(g) + 3}" font-size="8" fill="var(--sec)">${isMoney ? `€${g / 1000}k` : `${g}h`}</text>`;
+  const cur = todayKey();
   bars.forEach((b, i) => {
     const x = left + i * bw + 3, w = bw - 6, yy = y(b.net);
     s += `<g data-go="${b.month}" style="cursor:pointer"><rect x="${x - 3}" y="${top}" width="${bw}" height="${H - top}" fill="transparent"/>
-      <rect x="${x}" y="${yy}" width="${w}" height="${H - bottom - yy}" rx="3" fill="${b.real ? "var(--green)" : "var(--ter)"}"/>
-      <text x="${x + w / 2}" y="${yy - 3}" font-size="7.5" fill="var(--sec)" text-anchor="middle">${Math.round(b.net)}</text>
-      <text x="${x + w / 2}" y="${H - 6}" font-size="9" fill="var(--sec)" text-anchor="middle">${MONTHS[i][0]}</text></g>`;
+      <rect x="${x}" y="${yy}" width="${w}" height="${Math.max(0, H - bottom - yy)}" rx="3" fill="${b.real ? fill : "var(--ter)"}"/>
+      ${b.net > 0 ? `<text x="${x + w / 2}" y="${yy - 3}" font-size="7.5" fill="var(--sec)" text-anchor="middle">${Math.round(b.net)}</text>` : ""}
+      <text x="${x + w / 2}" y="${H - 6}" font-size="9" fill="${b.month === cur ? "var(--tint)" : "var(--sec)"}" font-weight="${b.month === cur ? 700 : 400}" text-anchor="middle">${MONTHS[i][0]}</text></g>`;
   });
   if (avg) s += `<line x1="${left}" x2="${W}" y1="${y(avg)}" y2="${y(avg)}" stroke="var(--sec)" stroke-width=".8" stroke-dasharray="3 3"/>`;
   return s + "</svg>";
@@ -457,31 +657,69 @@ function sheet() {
 // ---------- events ----------
 function bind() {
   const on = (sel, fn) => document.querySelectorAll(sel).forEach(el => el.addEventListener("click", fn));
-  on("#prev", () => go(shiftKey(S.month, -1)));
-  on("#next", () => go(shiftKey(S.month, 1)));
+  on("#prev", () => go(shiftKey(S.month, -1), -1));
+  on("#next", () => go(shiftKey(S.month, 1), 1));
   on("#today", () => go(todayKey()));
   on("#pick", () => { S.sheet = true; render(); });
   on("#sheetbg", e => { if (e.target.id === "sheetbg") { S.sheet = false; render(); } });
+  on("#shiftbg", e => { if (e.target.id === "shiftbg") { S.shift = null; render(); } });
+  on("#closeshift", () => { S.shift = null; render(); });
+  on("[data-shift]", e => { S.shift = e.currentTarget.dataset.shift; render(); });
   on("[data-go]", e => { e.stopPropagation(); go(e.currentTarget.dataset.go); });
-  on("[data-tab]", e => { S.tab = e.currentTarget.dataset.tab; render(); scrollTo(0, 0); });
+  on("[data-tab]", e => { S.tab = e.currentTarget.dataset.tab; S.shift = null; render(); scrollTo(0, 0); });
+  on("[data-chart]", e => { S.chart = e.currentTarget.dataset.chart; render(); });
   on("[data-year]", e => { const y = e.currentTarget.dataset.year; S.month = `${y}${S.month.slice(4)}`; if (!findMonth(S.month)) S.month = `${y}-01`; render(); });
-  on("[data-sheetyear]", e => { const y = e.currentTarget.dataset.sheetyear; S.month = `${y}${S.month.slice(4)}`; render(); });
+  on("[data-sheetyear]", e => { const y = e.currentTarget.dataset.sheetyear; S.month = `${y}${S.month.slice(4)}`; if (!findMonth(S.month)) S.month = `${y}-01`; render(); });
   on("[data-toggle]", e => { const k = e.currentTarget.dataset.toggle; const m = findMonth(k); S.open[k] = !(S.open[k] ?? m.payslip.real); render(); });
-  on("#lockbtn", () => { forget(); lockScreen(); });
 }
-// swipe between months
-let sx = null, sy = null;
-addEventListener("touchstart", e => { if (S.tab !== "month" || S.sheet) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+const sheetOpen = () => S.sheet || S.shift;
+// swipe between months; pull down at the top to refresh
+let sx = null, sy = null, pull = 0;
+const ptr = () => $("#ptr");
+addEventListener("touchstart", e => {
+  if (!S.data || sheetOpen()) { sx = null; return; }
+  sx = e.touches[0].clientX; sy = e.touches[0].clientY; pull = 0;
+}, { passive: true });
+addEventListener("touchmove", e => {
+  if (sx === null || scrollY > 0) return;
+  const dy = e.touches[0].clientY - sy, dx = Math.abs(e.touches[0].clientX - sx);
+  if (dy > 0 && dy > dx) {
+    pull = dy; const p = ptr();
+    p.style.opacity = Math.min(1, dy / 80); p.style.transform = `translateY(${Math.min(dy, 110) / 2 - 20}px) rotate(${dy * 3}deg)`;
+  }
+}, { passive: true });
 addEventListener("touchend", e => {
   if (sx === null) return;
   const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
-  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) go(shiftKey(S.month, dx < 0 ? 1 : -1));
+  const p = ptr();
+  if (pull > 90) {
+    p.classList.add("go"); p.style.transform = "translateY(12px)";
+    load().finally(() => { p.classList.remove("go"); p.style.opacity = 0; p.style.transform = ""; });
+  } else { p.style.opacity = 0; p.style.transform = ""; }
+  pull = 0;
+  if (S.tab === "month" && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) go(shiftKey(S.month, dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
 }, { passive: true });
-// refresh when the app comes back to the front
-document.addEventListener("visibilitychange", () => { if (!document.hidden && S.pass && S.token && S.data) load(); });
+// keyboard (iPad): ← → months, T this month, Esc closes a sheet
+addEventListener("keydown", e => {
+  if (!S.data || e.target.tagName === "INPUT") return;
+  if (e.key === "Escape" && sheetOpen()) { S.sheet = false; S.shift = null; render(); return; }
+  if (sheetOpen() || S.tab !== "month") return;
+  if (e.key === "ArrowLeft") go(shiftKey(S.month, -1), -1);
+  else if (e.key === "ArrowRight") go(shiftKey(S.month, 1), 1);
+  else if (e.key === "t" || e.key === "T") go(todayKey());
+});
+// back to the front: check for new data; keep the "now" card live while open
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !S.pass || !S.token || !S.data) return;
+  if (S.month !== todayKey() && findMonth(todayKey()) && S.tab === "month" && !sheetOpen() && lastMonthSeen !== todayKey()) S.month = todayKey();
+  lastMonthSeen = todayKey();
+  render(); load();
+});
+let lastMonthSeen = todayKey();
+setInterval(() => { if (!document.hidden && S.data && S.tab === "month" && !sheetOpen() && $(".now")) render(); }, 60000);
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
-if (S.pass && S.token) load(); else { forget(); lockScreen(); }
+if (S.pass && S.token) start(); else { forget(); lockScreen(); }
 </script>
 </body>
 </html>
