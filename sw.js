@@ -1,6 +1,6 @@
 // Shift Hours web app: works offline. Only the page and icons are cached here; the data comes from the GitHub API
 // (another origin, never cached by this worker) and the page keeps its own encrypted copy for offline use.
-const CACHE = "shift-hours-v3";
+const CACHE = "shift-hours-v4";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => {
